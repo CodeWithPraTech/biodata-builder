@@ -23,7 +23,7 @@ jobs:
         run: |
           mkdir -p site/editor
           cp public/index.html public/styles.css site/
-          cp public/editor/app.js site/editor/
+          cp public/editor/app.js public/editor/gallery.js public/editor/gold-ganesh.js public/editor/portrait-layout.js site/editor/
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site

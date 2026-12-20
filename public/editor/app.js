@@ -1,189 +1,459 @@
-const template = {
-  name: "Your full name",
-  subtitle: "",
+const canvas = document.getElementById("biodataCanvas");
+const photosCanvas = document.getElementById("photosCanvas");
+const pageOneContext = canvas.getContext("2d");
+const photosContext = photosCanvas.getContext("2d");
+let ctx = pageOneContext;
+const workspace = document.querySelector(".workspace");
+const editor = document.getElementById("editor");
+const editorForm = document.getElementById("editorForm");
+const editButton = document.getElementById("editButton");
+const closeEditor = document.getElementById("closeEditor");
+const photoInput = document.getElementById("photoInput");
+const galleryInput = document.getElementById("galleryInput");
+const downloadButton = document.getElementById("downloadButton");
+const downloadBothButton = document.getElementById("downloadBothButton");
+const printButton = document.getElementById("printButton");
+const resetButton = document.getElementById("resetButton");
+const toast = document.getElementById("toast");
+
+const WIDTH = 1240;
+const HEIGHT = 1754;
+const RENDER_SCALE = 2;
+const MAROON = "#6f1736";
+const DARK_MAROON = "#7b2a17";
+const GOLD = "#d79b20";
+const INK = "#111111";
+
+const placeholder = "ppppppppppp";
+const originalData = {
+  invocation: "॥ Shree Ganeshaya Namah ॥",
   sections: [
-    { name: "Personal Details", rows: [
-      { heading: "Date of birth", text: "" }, { heading: "Height", text: "" },
-      { heading: "Education", text: "" }, { heading: "Occupation", text: "" },
-    ] },
-    { name: "Family Details", rows: [
-      { heading: "Parents", text: "" }, { heading: "Siblings", text: "" },
-      { heading: "Native place", text: "" },
-    ] },
-    { name: "Expectation", rows: [{ heading: "Preference", text: "" }] },
-    { name: "Contact Details", rows: [{ heading: "", text: "" }] },
-  ],
+    { title: "Personal Details", rows: ["Full Name", "Date of Birth", "Height", "Place of Birth", "Higher Education", "Job/Occupation", "Salary", "Blood Group"] },
+    { title: "Family Details", rows: ["Father's Name", "Mother's Name", "Grandfather's Name", "Grandfather's Occupation", "Brother", "Residential Address", "Native Place", "Farm", "Maternal Uncle (मामा)", "Paternal Uncle (आतेमामा)", "Maternal Uncle (मावशे)"] },
+    { title: "Expectation", rows: ["Preference"] },
+    { title: "Contact Details", rows: ["Grand Father", "Maternal Uncle", "Cousin", "Mother"] },
+  ].map(({ title, rows }) => ({ title, rows: rows.map(label => [label, placeholder]) })),
 };
 
-let data = structuredClone(template);
-let portrait = [];
-let gallery = [];
-const sections = document.getElementById("sections");
-const preview = document.getElementById("preview");
-const status = document.getElementById("editor-status");
-const nameField = document.getElementById("name");
-const subtitleField = document.getElementById("subtitle");
-const portraitField = document.getElementById("portrait");
-const galleryField = document.getElementById("gallery");
-const resetDialog = document.getElementById("reset-dialog");
+let data = structuredClone(originalData);
+let galleryImages = [];
+const templateChoice = document.getElementById("templateChoice");
+let toastTimer;
+let portrait = null;
+let portraitUrl = null;
+let photoRevision = 0;
 
-function element(tag, text, className) {
-  const node = document.createElement(tag);
-  if (text) node.textContent = text;
-  if (className) node.className = className;
-  return node;
+
+function setFont(size, weight = 400, family = "Arial") {
+  ctx.font = `${weight} ${size}px ${family}`;
 }
 
-function field(label, tag, initialValue, onInput) {
-  const wrapper = element("label", label);
-  const input = element(tag);
-  input.value = initialValue;
-  input.maxLength = tag === "textarea" ? 1200 : 120;
-  input.addEventListener("input", () => {
-    onInput(input.value);
-    renderPreview();
+function drawLine(x1, y1, x2, y2, width = 2, color = MAROON) {
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(x1, y1);
+  ctx.lineTo(x2, y2);
+  ctx.lineWidth = width;
+  ctx.strokeStyle = color;
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawCorner(x, y, flipX, flipY) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(flipX, flipY);
+  ctx.strokeStyle = MAROON;
+  ctx.fillStyle = MAROON;
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+
+  ctx.beginPath();
+  ctx.moveTo(0, 112);
+  ctx.bezierCurveTo(6, 75, 5, 34, 46, 22);
+  ctx.bezierCurveTo(70, 15, 108, 19, 128, 8);
+  ctx.lineWidth = 3;
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.moveTo(13, 76);
+  ctx.bezierCurveTo(17, 45, 20, 27, 48, 18);
+  ctx.bezierCurveTo(62, 13, 77, 15, 85, 8);
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.moveTo(25, 54);
+  ctx.bezierCurveTo(18, 38, 31, 28, 43, 33);
+  ctx.bezierCurveTo(52, 37, 47, 50, 39, 47);
+  ctx.bezierCurveTo(28, 43, 31, 30, 45, 23);
+  ctx.lineWidth = 3;
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.moveTo(54, 18);
+  ctx.bezierCurveTo(58, 34, 75, 40, 87, 29);
+  ctx.bezierCurveTo(96, 20, 87, 11, 80, 17);
+  ctx.bezierCurveTo(73, 23, 82, 31, 91, 26);
+  ctx.lineWidth = 4;
+  ctx.stroke();
+
+  [[14, 61, 5], [35, 19, 4], [50, 31, 3]].forEach(([cx, cy, radius]) => {
+    ctx.beginPath();
+    ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+    ctx.fill();
   });
-  wrapper.append(input);
-  return wrapper;
+  ctx.restore();
 }
 
-function subsection(section, row) {
-  const box = element("div", "", "entry");
-  const heading = field("Subsection heading", "input", row.heading, value => { row.heading = value; });
-  const text = field("Text", "textarea", row.text, value => { row.text = value; });
-  const remove = element("button", "Delete subsection");
-  remove.type = "button";
-  remove.addEventListener("click", () => {
-    section.rows.splice(section.rows.indexOf(row), 1);
-    box.remove();
-    renderPreview();
+function drawBorder() {
+  ctx.save();
+  ctx.strokeStyle = MAROON;
+  ctx.lineWidth = 5;
+  ctx.strokeRect(12, 12, WIDTH - 24, HEIGHT - 24);
+  ctx.lineWidth = 2;
+  ctx.strokeRect(23, 23, WIDTH - 46, HEIGHT - 46);
+  ctx.restore();
+
+  drawCorner(31, 31, 1, 1);
+  drawCorner(WIDTH - 31, 31, -1, 1);
+  drawCorner(31, HEIGHT - 31, 1, -1);
+  drawCorner(WIDTH - 31, HEIGHT - 31, -1, -1);
+
+  drawLine(33, 148, 33, 309, 2);
+  drawLine(WIDTH - 33, 148, WIDTH - 33, 309, 2);
+  drawLine(33, HEIGHT - 148, 33, HEIGHT - 309, 2);
+  drawLine(WIDTH - 33, HEIGHT - 148, WIDTH - 33, HEIGHT - 309, 2);
+}
+
+function drawCoverImage(image, x, y, width, height) {
+  const imageRatio = image.naturalWidth / image.naturalHeight;
+  const targetRatio = width / height;
+  let sourceWidth = image.naturalWidth;
+  let sourceHeight = image.naturalHeight;
+  let sourceX = 0;
+  let sourceY = 0;
+
+  if (imageRatio > targetRatio) {
+    sourceWidth = image.naturalHeight * targetRatio;
+    sourceX = (image.naturalWidth - sourceWidth) / 2;
+  } else {
+    sourceHeight = image.naturalWidth / targetRatio;
+    sourceY = (image.naturalHeight - sourceHeight) / 2;
+  }
+
+  ctx.drawImage(image, sourceX, sourceY, sourceWidth, sourceHeight, x, y, width, height);
+}
+
+function wrapText(text, maxWidth) {
+  const lines = [];
+  String(text).split("\n").forEach((paragraph) => {
+    const words = paragraph.trim().split(/\s+/).filter(Boolean);
+    let line = "";
+    words.forEach((word) => {
+      const test = line ? `${line} ${word}` : word;
+      if (ctx.measureText(test).width > maxWidth && line) {
+        lines.push(line);
+        line = word;
+      } else {
+        line = test;
+      }
+    });
+    lines.push(line);
   });
-  box.append(heading, text, remove);
-  return box;
+  return lines;
 }
 
-function renderEditor() {
-  nameField.value = data.name;
-  subtitleField.value = data.subtitle;
-  sections.replaceChildren();
-  for (const section of data.sections) {
-    const group = element("fieldset");
-    const entries = element("div");
-    for (const row of section.rows) entries.append(subsection(section, row));
-    const add = element("button", "Add subsection");
-    add.type = "button";
-    add.addEventListener("click", () => {
-      const row = { heading: "", text: "" };
-      section.rows.push(row);
-      const box = subsection(section, row);
-      entries.append(box);
-      box.querySelector("input").focus();
+function drawSection(section, y, options = {}) {
+  const x = 105;
+  const labelX = 105;
+  const colonX = 348;
+  const valueX = options.hideLabels ? x : 370;
+  const valueWidth = options.valueWidth || 730;
+  const lineHeight = 31;
+  const rowGap = 1;
+
+  ctx.fillStyle = DARK_MAROON;
+  setFont(32, 700);
+  ctx.fillText(section.title, x, y);
+  y += 42;
+
+  setFont(22, 400);
+  section.rows.forEach(([label, value]) => {
+    const labelLines = options.hideLabels ? [] : wrapText(label, 228);
+    const valueLines = wrapText(value, valueWidth);
+    const lines = Math.max(labelLines.length, valueLines.length);
+
+    ctx.fillStyle = INK;
+    labelLines.forEach((line, index) => ctx.fillText(line, labelX, y + index * lineHeight));
+    if (!options.hideLabels) ctx.fillText(":", colonX, y);
+    valueLines.forEach((line, index) => ctx.fillText(line, valueX, y + index * lineHeight));
+    y += lines * lineHeight + rowGap;
+  });
+  return y;
+}
+
+function draw() {
+  ctx = pageOneContext;
+  ctx.setTransform(RENDER_SCALE, 0, 0, RENDER_SCALE, 0, 0);
+  if (templateChoice.value === "portrait") {
+    renderPortraitLayout(ctx, data, portrait);
+    return;
+  }
+  ctx.clearRect(0, 0, WIDTH, HEIGHT);
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, WIDTH, HEIGHT);
+
+  drawBorder();
+
+  drawGoldGanesh(ctx, WIDTH / 2, 37, 91);
+
+  ctx.textAlign = "center";
+  ctx.fillStyle = DARK_MAROON;
+  setFont(35, 700);
+  ctx.fillText(data.invocation, WIDTH / 2, 180);
+  ctx.textAlign = "left";
+
+  let y = 300;
+  y = drawSection(data.sections[0], y, { valueWidth: 495 });
+
+  const photoX = 885;
+  const photoY = 315;
+  const photoW = 305;
+  const photoH = 390;
+  ctx.fillStyle = "#fff";
+  ctx.fillRect(photoX, photoY, photoW, photoH);
+  if (portrait) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(photoX + 3, photoY + 3, photoW - 6, photoH - 6);
+    ctx.clip();
+    ctx.imageSmoothingQuality = "high";
+    drawCoverImage(portrait, photoX + 3, photoY + 3, photoW - 6, photoH - 6);
+    ctx.restore();
+  }
+  ctx.strokeStyle = MAROON;
+  ctx.lineWidth = 3;
+  ctx.strokeRect(photoX, photoY, photoW, photoH);
+
+  y += 22;
+  y = drawSection(data.sections[1], y, { valueWidth: 775 });
+  y += 22;
+  y = drawSection(data.sections[2], y, { valueWidth: 775 });
+  y += 22;
+  drawSection(data.sections[3], y, { valueWidth: 1030, hideLabels: true });
+}
+
+function drawGallery() {
+  const photos = galleryImages.length ? galleryImages : [null, null];
+  renderGalleryPage(photosContext, photos, WIDTH, HEIGHT, RENDER_SCALE);
+}
+
+function buildEditor() {
+  editorForm.innerHTML = "";
+  data.sections.forEach((section, sectionIndex) => {
+    const fieldset = document.createElement("fieldset");
+    fieldset.className = "editor-fieldset";
+    const legend = document.createElement("legend");
+    legend.textContent = section.title;
+    fieldset.appendChild(legend);
+
+    section.rows.forEach(([label, value], rowIndex) => {
+      const wrapper = document.createElement("label");
+      wrapper.className = "field";
+      const caption = document.createElement("span");
+      caption.textContent = label;
+      const isLong = section.title === "Family Details" || label === "Higher Education" || label === "Preference";
+      const input = document.createElement(isLong ? "textarea" : "input");
+      input.value = value;
+      input.dataset.section = sectionIndex;
+      input.dataset.row = rowIndex;
+      input.setAttribute("aria-label", label);
+      input.addEventListener("input", (event) => {
+        data.sections[sectionIndex].rows[rowIndex][1] = event.target.value;
+        draw();
+      });
+      wrapper.append(caption, input);
+      fieldset.appendChild(wrapper);
     });
-    group.append(element("legend", section.name), entries, add);
-    sections.append(group);
+    editorForm.appendChild(fieldset);
+  });
+
+}
+
+function toggleEditor(force) {
+  const isOpen = typeof force === "boolean" ? force : !workspace.classList.contains("editor-open");
+  workspace.classList.toggle("editor-open", isOpen);
+  editor.setAttribute("aria-hidden", String(!isOpen));
+  editButton.setAttribute("aria-expanded", String(isOpen));
+  editButton.textContent = isOpen ? "Hide editor" : "Edit details";
+}
+
+function showToast(message) {
+  clearTimeout(toastTimer);
+  toast.textContent = message;
+  toast.classList.add("show");
+  toastTimer = setTimeout(() => toast.classList.remove("show"), 2500);
+}
+
+editButton.addEventListener("click", () => toggleEditor());
+closeEditor.addEventListener("click", () => toggleEditor(false));
+printButton.addEventListener("click", () => window.print());
+
+downloadButton.addEventListener("click", () => {
+  const link = document.createElement("a");
+  link.download = "Marriage_Biodata.png";
+  link.href = canvas.toDataURL("image/png", 1);
+  link.click();
+  showToast("Page 1 downloaded as a high-resolution PNG.");
+});
+
+function dataUrlToBytes(dataUrl) {
+  const binary = atob(dataUrl.split(",")[1]);
+  const bytes = new Uint8Array(binary.length);
+  for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
+  return bytes;
+}
+
+function joinBytes(chunks) {
+  const totalLength = chunks.reduce((total, chunk) => total + chunk.length, 0);
+  const output = new Uint8Array(totalLength);
+  let offset = 0;
+  chunks.forEach((chunk) => {
+    output.set(chunk, offset);
+    offset += chunk.length;
+  });
+  return output;
+}
+
+function createTwoPagePdf(canvases) {
+  const encoder = new TextEncoder();
+  const jpegPages = canvases.map((item) => dataUrlToBytes(item.toDataURL("image/jpeg", 0.94)));
+  const pageWidth = 595.28;
+  const pageHeight = 841.89;
+  const objectCount = 2 + jpegPages.length * 3;
+  const objects = new Map();
+
+  objects.set(1, encoder.encode("<< /Type /Catalog /Pages 2 0 R >>"));
+  const pageIds = jpegPages.map((_, index) => 3 + index * 3);
+  objects.set(2, encoder.encode(`<< /Type /Pages /Kids [${pageIds.map((id) => `${id} 0 R`).join(" ")}] /Count ${pageIds.length} >>`));
+
+  jpegPages.forEach((jpeg, index) => {
+    const pageId = 3 + index * 3;
+    const contentId = pageId + 1;
+    const imageId = pageId + 2;
+    const imageName = `Im${index + 1}`;
+    const content = `q\n${pageWidth} 0 0 ${pageHeight} 0 0 cm\n/${imageName} Do\nQ`;
+    objects.set(
+      pageId,
+      encoder.encode(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pageWidth} ${pageHeight}] /Resources << /XObject << /${imageName} ${imageId} 0 R >> >> /Contents ${contentId} 0 R >>`),
+    );
+    objects.set(
+      contentId,
+      encoder.encode(`<< /Length ${content.length} >>\nstream\n${content}\nendstream`),
+    );
+    objects.set(
+      imageId,
+      joinBytes([
+        encoder.encode(`<< /Type /XObject /Subtype /Image /Width ${canvases[index].width} /Height ${canvases[index].height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpeg.length} >>\nstream\n`),
+        jpeg,
+        encoder.encode("\nendstream"),
+      ]),
+    );
+  });
+
+  const chunks = [encoder.encode("%PDF-1.4\n%Canvas biodata\n")];
+  const offsets = [0];
+  let byteOffset = chunks[0].length;
+
+  for (let id = 1; id <= objectCount; id += 1) {
+    offsets[id] = byteOffset;
+    const objectBytes = joinBytes([
+      encoder.encode(`${id} 0 obj\n`),
+      objects.get(id),
+      encoder.encode("\nendobj\n"),
+    ]);
+    chunks.push(objectBytes);
+    byteOffset += objectBytes.length;
   }
-}
 
-function renderSection(section) {
-  const block = element("section");
-  block.append(element("h2", section.name));
-  for (const { heading, text } of section.rows) {
-    if (!heading.trim() && !text.trim()) continue;
-    const row = element("div", "", "row");
-    if (heading.trim()) row.append(element("h3", heading));
-    if (text.trim()) row.append(element("p", text));
-    block.append(row);
+  const xrefOffset = byteOffset;
+  let xref = `xref\n0 ${objectCount + 1}\n0000000000 65535 f \n`;
+  for (let id = 1; id <= objectCount; id += 1) {
+    xref += `${String(offsets[id]).padStart(10, "0")} 00000 n \n`;
   }
-  return block;
+  xref += `trailer\n<< /Size ${objectCount + 1} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF`;
+  chunks.push(encoder.encode(xref));
+  return new Blob(chunks, { type: "application/pdf" });
 }
 
-function photograph(url, alt) {
-  const img = element("img");
-  img.src = url;
-  img.alt = alt;
-  return img;
-}
-
-function renderPreview() {
-  const sheet = element("article", "", "sheet");
-  sheet.append(element("p", "॥ Shree Ganeshaya Namah ॥"), element("h1", data.name));
-  if (data.subtitle.trim()) sheet.append(element("p", data.subtitle));
-  const layout = element("div", "", "portrait-layout");
-  const left = element("div");
-  const right = element("div");
-  const frame = element("figure", "", "portrait-frame");
-  frame.append(portrait.length ? photograph(portrait[0], "Biodata portrait") : element("p", "Your photo"));
-  right.append(frame, renderSection(data.sections[3]));
-  for (const section of data.sections.slice(0, 3)) left.append(renderSection(section));
-  layout.append(left, right);
-  sheet.append(layout);
-  preview.replaceChildren(sheet);
-  if (gallery.length) {
-    const photos = element("article", "", "sheet gallery");
-    gallery.forEach((url, i) => {
-      const frame = element("figure");
-      frame.append(photograph(url, "Gallery photo " + (i + 1)));
-      photos.append(frame);
-    });
-    preview.append(photos);
+downloadBothButton.addEventListener("click", () => {
+  try {
+    const pdf = createTwoPagePdf([canvas, photosCanvas]);
+    const url = URL.createObjectURL(pdf);
+    const link = document.createElement("a");
+    link.download = "Marriage_Biodata_and_Photos.pdf";
+    link.href = url;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showToast("Both pages downloaded as one PDF.");
+  } catch (error) {
+    showToast("Couldn’t create the PDF. Please try again.");
   }
-}
+});
 
-function release(urls) {
-  urls.forEach(url => URL.revokeObjectURL(url));
-}
-
-function photoInput(input, limit, replace) {
-  let revision = 0;
-  input.addEventListener("change", async () => {
-    const files = Array.from(input.files);
-    input.value = "";
-    if (!files.length) return;
-    const selection = ++revision;
-    if (files.length > limit || files.some(file =>
-      !["image/jpeg", "image/png", "image/webp"].includes(file.type) || file.size > 12 * 1024 * 1024)) {
-      status.textContent = "Select up to " + limit + " JPEG, PNG or WebP photos, each 12 MB or smaller.";
+document.getElementById("photoPicker").addEventListener("click", () => photoInput.click());
+editorForm.addEventListener("submit", event => event.preventDefault());
+photoInput.addEventListener("change", async () => {
+  const [file] = photoInput.files;
+  photoInput.value = "";
+  if (!file) return;
+  const revision = ++photoRevision;
+  const url = URL.createObjectURL(file);
+  try {
+    const image = await loadGalleryImage(url);
+    if (revision !== photoRevision) {
+      URL.revokeObjectURL(url);
       return;
     }
-    const urls = files.map(file => URL.createObjectURL(file));
-    try {
-      await Promise.all(urls.map(url => photograph(url, "").decode()));
-      if (selection !== revision) {
-        release(urls);
-        return;
-      }
-      replace(urls);
-      status.textContent = "";
-      renderPreview();
-    } catch {
-      release(urls);
-      if (selection === revision) status.textContent = "A selected photo could not be opened.";
-    }
-  });
-  return () => { revision++; };
+    if (portraitUrl) URL.revokeObjectURL(portraitUrl);
+    portrait = image;
+    portraitUrl = url;
+    draw();
+    showToast("Portrait updated.");
+  } catch {
+    URL.revokeObjectURL(url);
+    if (revision === photoRevision) showToast("The portrait could not be opened.");
+  }
+});
+
+const cancelGallerySelection = bindGalleryPicker(galleryInput, images => {
+  galleryImages = images;
+  drawGallery();
+  showToast(`${images.length} photos added to page 2.`);
+}, () => showToast("Choose 3 to 6 photos together for page 2."),
+   () => showToast("One of the selected photos could not be opened."));
+
+resetButton.addEventListener("click", () => {
+  data = structuredClone(originalData);
+  photoRevision++;
+  cancelGallerySelection();
+  if (portraitUrl) URL.revokeObjectURL(portraitUrl);
+  portraitUrl = null;
+  portrait = null;
+  galleryImages = [];
+  buildEditor();
+  draw();
+  drawGallery();
+  showToast("Original details restored.");
+});
+
+function applyTemplate() {
+  canvas.width = WIDTH * RENDER_SCALE;
+  draw();
+  drawGallery();
 }
 
-const cancelPortrait = photoInput(portraitField, 1, urls => { release(portrait); portrait = urls; });
-const cancelGallery = photoInput(galleryField, 6, urls => { release(gallery); gallery = urls; });
-nameField.addEventListener("input", () => { data.name = nameField.value; renderPreview(); });
-subtitleField.addEventListener("input", () => { data.subtitle = subtitleField.value; renderPreview(); });
-document.getElementById("print").addEventListener("click", () => window.print());
-document.getElementById("reset").addEventListener("click", () => {
-  resetDialog.returnValue = "";
-  resetDialog.showModal();
-});
-resetDialog.addEventListener("close", () => {
-  if (resetDialog.returnValue !== "reset") return;
-  cancelPortrait();
-  cancelGallery();
-  release(portrait);
-  release(gallery);
-  portrait = [];
-  gallery = [];
-  data = structuredClone(template);
-  status.textContent = "Original template restored.";
-  renderEditor();
-  renderPreview();
-});
-renderEditor();
-renderPreview();
+templateChoice.addEventListener("change", applyTemplate);
+buildEditor();
+applyTemplate();
