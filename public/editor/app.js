@@ -261,18 +261,25 @@ function drawGallery() {
 function subsectionField(section, row, isName, isNew, rows, addButton) {
   const wrapper = document.createElement("div");
   wrapper.className = "field entry";
+  const nameLabel = document.createElement("label");
+  const nameCaption = document.createElement("span");
+  nameCaption.textContent = "Subsection name";
   const name = document.createElement("input");
   name.className = "subsection-name";
   name.value = row[0];
   name.maxLength = 120;
   name.placeholder = "Subsection name";
-  name.setAttribute("aria-label", "Subsection name");
+  nameLabel.append(nameCaption, name);
   const isLong = isNew || section.title === "Family Details" || row[0] === "Higher Education" || row[0] === "Preference";
   const value = document.createElement(isLong ? "textarea" : "input");
+  const textLabel = document.createElement("label");
+  const textCaption = document.createElement("span");
+  textCaption.textContent = "Subsection text";
   value.value = row[1];
   value.maxLength = 1200;
   value.placeholder = "Subsection text";
-  const updateLabel = () => value.setAttribute("aria-label", row[0].trim() || "Subsection text");
+  textLabel.append(textCaption, value);
+  const updateLabel = () => value.setAttribute("aria-label", row[0].trim() ? "Subsection text for " + row[0].trim() : "Subsection text");
   updateLabel();
   name.addEventListener("input", () => {
     row[0] = name.value;
@@ -284,7 +291,7 @@ function subsectionField(section, row, isName, isNew, rows, addButton) {
     row[1] = value.value;
     draw();
   });
-  wrapper.append(name, value);
+  wrapper.append(nameLabel, textLabel);
   if (!isName) {
     const remove = document.createElement("button");
     remove.className = "subsection-button";
@@ -312,7 +319,7 @@ function buildEditor() {
     const add = document.createElement("button");
     add.type = "button";
     add.className = "subsection-button add-subsection";
-    add.textContent = "Add subsection";
+    add.textContent = "+ Add subsection";
     section.rows.forEach((row, index) => {
       rows.appendChild(subsectionField(section, row, sectionIndex === 0 && index === 0, false, rows, add));
     });
@@ -323,7 +330,7 @@ function buildEditor() {
       rows.appendChild(field);
       field.querySelector("input").focus();
     });
-    fieldset.append(legend, rows, add);
+    fieldset.append(legend, add, rows);
     editorForm.appendChild(fieldset);
   });
 }
