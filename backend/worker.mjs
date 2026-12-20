@@ -41,14 +41,12 @@ function signInPage(message = "", code = 200, ready = true) {
   return new Response(`<!doctype html><html lang="en"><meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Sign in · Marriage Biodata Builder</title><link rel="stylesheet" href="/styles.css">
-    <main class="welcome"><div class="intro"><p class="eyebrow">Marriage biodata</p>
-    <h1>Make it yours.</h1><p>Create a printable biodata with your own details and photos.</p></div>
-    <section class="notice"><h2>Sign in for security</h2>
-    <p>Google sign-in is required to use the editor. When you sign in, we store your verified Google email, IP address, and sign-in date and time to investigate misuse. We keep these records for 30 days.</p>
-    <p>Your biodata details and photos are processed in your browser.</p>
-    ${message ? `<p role="status">${message}</p>` : ""}
-    ${ready ? '<form action="/auth/start" method="post"><button class="primary" type="submit">Continue to Google sign-in</button></form>' : ""}
-    </section></main></html>`, { status: code, headers: { ...security, "Content-Type": "text/html; charset=utf-8" } });
+    <dialog class="sign-in" open aria-labelledby="sign-in-title">
+    <h1 id="sign-in-title">Sign in to build your biodata</h1>
+    <p>For security, we record your verified Google email, IP address, and sign-in time for 30 days.</p>
+    ${ready ? '<form action="/auth/start" method="post"><button class="primary" type="submit">Sign in with Google</button></form>' : '<button class="primary" disabled>Sign in with Google</button>'}
+    ${message ? `<p class="sign-in-status" role="status">${message}</p>` : ""}
+    </dialog></html>`, { status: code, headers: { ...security, "Content-Type": "text/html; charset=utf-8" } });
 }
 
 async function serveAsset(request, env) {
@@ -145,6 +143,12 @@ export default {
         if (path === "/") {
           if (await isSignedIn(request, env)) return redirect("/editor/");
           return signInPage(url.searchParams.has("signin") ? "Sign-in could not be completed. Please try again." : "");
+        }
+        if (path === "/auth/continue") {
+          if (await isSignedIn(request, env)) return redirect("/editor/");
+          const referer = request.headers.get("Referer");
+          if (!referer || URL.parse(referer)?.origin !== env.PAGES_ORIGIN) return redirect("/");
+          return await startOAuth(env, url.origin);
         }
         if (path === "/auth/google/callback") return await finishOAuth(request, url, env);
         if (["/editor", "/editor/", "/editor/index.html", "/editor/app.js"].includes(path)) {
