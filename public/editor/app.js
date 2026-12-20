@@ -170,24 +170,32 @@ function drawSection(section, y, options = {}) {
   const colonX = 348;
   const valueX = options.hideLabels ? x : 370;
   const valueWidth = options.valueWidth || 730;
-  const lineHeight = 31;
+  const size = options.size ?? 22;
+  const paint = options.paint ?? true;
+  const lineHeight = size * 31 / 22;
   const rowGap = 1;
 
   ctx.fillStyle = DARK_MAROON;
   setFont(32, 700);
-  ctx.fillText(section.title, x, y);
+  if (paint) ctx.fillText(section.title, x, y);
   y += 42;
 
-  setFont(22, 400);
-  section.rows.forEach(([label, value]) => {
-    const labelLines = options.hideLabels ? [] : wrapText(label, 228);
-    const valueLines = wrapText(value, valueWidth);
+  setFont(size, 400);
+  section.rows.forEach(([label, value, showLabel]) => {
+    if (!label.trim() && !value.trim()) return;
+    const show = Boolean(label.trim()) && (!options.hideLabels || showLabel);
+    const labelLines = show ? wrapText(label, 228) : [];
+    const valueLines = wrapText(value, show ? valueWidth : options.hideLabels ? 1030 : valueWidth);
     const lines = Math.max(labelLines.length, valueLines.length);
 
     ctx.fillStyle = INK;
-    labelLines.forEach((line, index) => ctx.fillText(line, labelX, y + index * lineHeight));
-    if (!options.hideLabels) ctx.fillText(":", colonX, y);
-    valueLines.forEach((line, index) => ctx.fillText(line, valueX, y + index * lineHeight));
+    if (paint) {
+      labelLines.forEach((line, index) => ctx.fillText(line, labelX, y + index * lineHeight, 228));
+      if (show) ctx.fillText(":", colonX, y);
+      const textX = show ? 370 : valueX;
+      const textWidth = show ? valueWidth : options.hideLabels ? 1030 : valueWidth;
+      valueLines.forEach((line, index) => ctx.fillText(line, textX, y + index * lineHeight, textWidth));
+    }
     y += lines * lineHeight + rowGap;
   });
   return y;
@@ -214,8 +222,15 @@ function draw() {
   ctx.fillText(data.invocation, WIDTH / 2, 180);
   ctx.textAlign = "left";
 
-  let y = 300;
-  y = drawSection(data.sections[0], y, { valueWidth: 495 });
+  function classicDetails(size, paint) {
+    let y = drawSection(data.sections[0], 300, { valueWidth: 495, size, paint });
+    y = drawSection(data.sections[1], y + 22, { valueWidth: 775, size, paint });
+    y = drawSection(data.sections[2], y + 22, { valueWidth: 775, size, paint });
+    return drawSection(data.sections[3], y + 22, { valueWidth: 775, hideLabels: true, size, paint });
+  }
+  let detailSize = 22;
+  while (detailSize > 8 && classicDetails(detailSize, false) > HEIGHT - 43) detailSize -= 0.5;
+  classicDetails(detailSize, true);
 
   const photoX = 885;
   const photoY = 315;
@@ -236,12 +251,6 @@ function draw() {
   ctx.lineWidth = 3;
   ctx.strokeRect(photoX, photoY, photoW, photoH);
 
-  y += 22;
-  y = drawSection(data.sections[1], y, { valueWidth: 775 });
-  y += 22;
-  y = drawSection(data.sections[2], y, { valueWidth: 775 });
-  y += 22;
-  drawSection(data.sections[3], y, { valueWidth: 1030, hideLabels: true });
 }
 
 function drawGallery() {
@@ -249,36 +258,74 @@ function drawGallery() {
   renderGalleryPage(photosContext, photos, WIDTH, HEIGHT, RENDER_SCALE);
 }
 
+function subsectionField(section, row, isName, isNew, rows, addButton) {
+  const wrapper = document.createElement("div");
+  wrapper.className = "field entry";
+  const name = document.createElement("input");
+  name.className = "subsection-name";
+  name.value = row[0];
+  name.maxLength = 120;
+  name.placeholder = "Subsection name";
+  name.setAttribute("aria-label", "Subsection name");
+  const isLong = isNew || section.title === "Family Details" || row[0] === "Higher Education" || row[0] === "Preference";
+  const value = document.createElement(isLong ? "textarea" : "input");
+  value.value = row[1];
+  value.maxLength = 1200;
+  value.placeholder = "Subsection text";
+  const updateLabel = () => value.setAttribute("aria-label", row[0].trim() || "Subsection text");
+  updateLabel();
+  name.addEventListener("input", () => {
+    row[0] = name.value;
+    row[2] = true;
+    updateLabel();
+    draw();
+  });
+  value.addEventListener("input", () => {
+    row[1] = value.value;
+    draw();
+  });
+  wrapper.append(name, value);
+  if (!isName) {
+    const remove = document.createElement("button");
+    remove.className = "subsection-button";
+    remove.type = "button";
+    remove.textContent = "Delete subsection";
+    remove.addEventListener("click", () => {
+      section.rows.splice(section.rows.indexOf(row), 1);
+      wrapper.remove();
+      (rows.querySelector("input") ?? addButton).focus();
+      draw();
+    });
+    wrapper.appendChild(remove);
+  }
+  return wrapper;
+}
+
 function buildEditor() {
-  editorForm.innerHTML = "";
+  editorForm.replaceChildren();
   data.sections.forEach((section, sectionIndex) => {
     const fieldset = document.createElement("fieldset");
     fieldset.className = "editor-fieldset";
     const legend = document.createElement("legend");
     legend.textContent = section.title;
-    fieldset.appendChild(legend);
-
-    section.rows.forEach(([label, value], rowIndex) => {
-      const wrapper = document.createElement("label");
-      wrapper.className = "field";
-      const caption = document.createElement("span");
-      caption.textContent = label;
-      const isLong = section.title === "Family Details" || label === "Higher Education" || label === "Preference";
-      const input = document.createElement(isLong ? "textarea" : "input");
-      input.value = value;
-      input.dataset.section = sectionIndex;
-      input.dataset.row = rowIndex;
-      input.setAttribute("aria-label", label);
-      input.addEventListener("input", (event) => {
-        data.sections[sectionIndex].rows[rowIndex][1] = event.target.value;
-        draw();
-      });
-      wrapper.append(caption, input);
-      fieldset.appendChild(wrapper);
+    const rows = document.createElement("div");
+    const add = document.createElement("button");
+    add.type = "button";
+    add.className = "subsection-button add-subsection";
+    add.textContent = "Add subsection";
+    section.rows.forEach((row, index) => {
+      rows.appendChild(subsectionField(section, row, sectionIndex === 0 && index === 0, false, rows, add));
     });
+    add.addEventListener("click", () => {
+      const row = ["", "", true];
+      section.rows.push(row);
+      const field = subsectionField(section, row, false, true, rows, add);
+      rows.appendChild(field);
+      field.querySelector("input").focus();
+    });
+    fieldset.append(legend, rows, add);
     editorForm.appendChild(fieldset);
   });
-
 }
 
 function toggleEditor(force) {

@@ -53,6 +53,7 @@ function renderPortraitLayout(ctx, data, photo) {
   function rows(entries, y, width, labelWidth, size, gap, paint) {
     const leading = size * 1.3;
     for (const [label, value] of entries) {
+      if (!label.trim() && !value.trim()) continue;
       font(size * 0.87, sans, 600);
       const labels = wrap(label, labelWidth - 18);
       ctx.fillStyle = "#704f50";
@@ -144,8 +145,14 @@ function renderPortraitLayout(ctx, data, photo) {
     if (paint) heading(family.title, afterPersonal + 32, leftWidth, 36);
     return rows(family.rows, afterPersonal + 90, leftWidth, 216, size, 8, paint);
   }
-  const footerSize = 25, footerLabel = 155;
-  const footerTop = h - 57 - 75 - rows(expectation.rows, 0, leftWidth, footerLabel, footerSize, 0, false);
+  const footerLabel = 155;
+  let footerSize = 25;
+  let footerRowsHeight = rows(expectation.rows, 0, leftWidth, footerLabel, footerSize, 0, false);
+  while (footerSize > 8 && footerRowsHeight > 360) {
+    footerSize -= 0.5;
+    footerRowsHeight = rows(expectation.rows, 0, leftWidth, footerLabel, footerSize, 0, false);
+  }
+  const footerTop = h - 57 - 75 - footerRowsHeight;
   let mainSize = 26;
   while (mainSize > 8 && mainSections(mainSize, false) > footerTop - 15) mainSize -= 0.5;
   mainSections(mainSize, true);
@@ -157,21 +164,25 @@ function renderPortraitLayout(ctx, data, photo) {
   function contactList(size, paint) {
     let top = contactHeading + 32;
     const inset = 6, innerWidth = width - inset * 2;
-    for (const [index, [, value]] of contacts.rows.entries()) {
-      const parts = value.match(/^(.*?)\s+[-–—]\s+([+\d\u0966-\u096f][\d\u0966-\u096f ()-]*)$/u);
+    let first = true;
+    for (const [label, value, showLabel] of contacts.rows) {
+      if (showLabel && !label.trim() && !value.trim()) continue;
+      const displayValue = showLabel && label.trim() ? [label.trim(), value.trim()].filter(Boolean).join(": ") : value;
+      const parts = displayValue.match(/^(.*?)\s+[-–—]\s+([+\d\u0966-\u096f][\d\u0966-\u096f ()-]*)$/u);
       const phone = parts ? parts[2].trim() : "";
       font(size);
       const phoneWidth = ctx.measureText(phone).width;
       const inline = phone && phoneWidth < innerWidth * 0.46;
       const nameWidth = inline ? innerWidth - phoneWidth - 20 : innerWidth;
-      const nameLines = wrap(parts ? parts[1] : value, nameWidth);
+      const nameLines = wrap(parts ? parts[1] : displayValue, nameWidth);
       if (paint) {
-        if (index > 0) {
+        if (!first) {
           ctx.fillStyle = rule;
           ctx.fillRect(x, top, width, 1);
         }
         ctx.fillStyle = ink;
       }
+      first = false;
       let baseline = top + size * 1.5;
       if (paint && inline) ctx.fillText(phone, x + width - inset - phoneWidth, baseline, phoneWidth);
       for (const line of nameLines) {
