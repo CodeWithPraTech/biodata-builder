@@ -5,7 +5,7 @@ function renderPortraitLayout(ctx, data, photo) {
   const rule = "#d4c3ad";
   const serif = 'Georgia, "Nirmala UI", serif';
   const sans = '"Segoe UI", "Nirmala UI", sans-serif';
-  const [personal, family, expectation, contacts] = data.sections;
+  const [personal, family, expectation, contacts, ...custom] = data.sections;
   const [[, fullName], ...personalRows] = personal.rows;
   const portraitWidth = w * 2 / 5;
   const frame = { x: w - margin - portraitWidth, y: 76, width: portraitWidth, height: h * 2 / 3 };
@@ -32,6 +32,7 @@ function renderPortraitLayout(ctx, data, photo) {
   }
 
   function heading(title, y, width, size, x = margin) {
+    if (!title.trim()) return;
     font(size, serif);
     const metrics = ctx.measureText(title);
     const padding = 19;
@@ -142,8 +143,16 @@ function renderPortraitLayout(ctx, data, photo) {
   function mainSections(size, paint) {
     if (paint) heading(personal.title, 328, leftWidth, 36);
     const afterPersonal = rows(personalRows, 386, leftWidth, 216, size, 8, paint);
-    if (paint) heading(family.title, afterPersonal + 32, leftWidth, 36);
-    return rows(family.rows, afterPersonal + 90, leftWidth, 216, size, 8, paint);
+    let cursor = afterPersonal;
+    for (const section of [family, ...custom]) {
+      if (!section.title.trim() && !section.rows.some(row => row[0].trim() || row[1].trim())) continue;
+      if (section.title.trim()) {
+        if (paint) heading(section.title, cursor + 1.3 * size, leftWidth, Math.min(36, size * 1.5));
+        cursor += 3.5 * size;
+      }
+      cursor = rows(section.rows, cursor, leftWidth, 216, size, Math.min(8, size * 0.32), paint);
+    }
+    return cursor;
   }
   const footerLabel = 155;
   let footerSize = 25;

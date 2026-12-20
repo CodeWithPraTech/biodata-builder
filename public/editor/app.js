@@ -177,8 +177,10 @@ function drawSection(section, y, options = {}) {
 
   ctx.fillStyle = DARK_MAROON;
   setFont(32, 700);
-  if (paint) ctx.fillText(section.title, x, y);
-  y += 42;
+  if (section.title.trim()) {
+    if (paint) ctx.fillText(section.title, x, y, WIDTH - 2 * x);
+    y += Math.min(42, size * 1.9);
+  }
 
   setFont(size, 400);
   section.rows.forEach(([label, value, showLabel]) => {
@@ -223,10 +225,15 @@ function draw() {
   ctx.textAlign = "left";
 
   function classicDetails(size, paint) {
-    let y = drawSection(data.sections[0], 300, { valueWidth: 495, size, paint });
-    y = drawSection(data.sections[1], y + 22, { valueWidth: 775, size, paint });
-    y = drawSection(data.sections[2], y + 22, { valueWidth: 775, size, paint });
-    return drawSection(data.sections[3], y + 22, { valueWidth: 775, hideLabels: true, size, paint });
+    const [personal, family, expectation, contacts, ...custom] = data.sections;
+    const afterPersonal = drawSection(personal, 300, { valueWidth: 495, size, paint });
+    const gap = size;
+    let y = Math.max(afterPersonal + gap, 730);
+    for (const section of [family, ...custom, expectation, contacts]) {
+      if (!section.title.trim() && !section.rows.some(row => row[0].trim() || row[1].trim())) continue;
+      y = drawSection(section, y, { valueWidth: 775, hideLabels: section === contacts, size, paint }) + gap;
+    }
+    return y;
   }
   let detailSize = 22;
   while (detailSize > 8 && classicDetails(detailSize, false) > HEIGHT - 43) detailSize -= 0.5;
@@ -263,12 +270,12 @@ function subsectionField(section, row, isName, isNew, rows, addButton) {
   wrapper.className = "field entry";
   const nameLabel = document.createElement("label");
   const nameCaption = document.createElement("span");
-  nameCaption.textContent = "Subsection name";
+  nameCaption.textContent = "Subsection heading";
   const name = document.createElement("input");
   name.className = "subsection-name";
   name.value = row[0];
   name.maxLength = 120;
-  name.placeholder = "Subsection name";
+  name.placeholder = "Subsection heading";
   nameLabel.append(nameCaption, name);
   const isLong = isNew || section.title === "Family Details" || row[0] === "Higher Education" || row[0] === "Preference";
   const value = document.createElement(isLong ? "textarea" : "input");
@@ -308,31 +315,74 @@ function subsectionField(section, row, isName, isNew, rows, addButton) {
   return wrapper;
 }
 
-function buildEditor() {
-  editorForm.replaceChildren();
-  data.sections.forEach((section, sectionIndex) => {
+function sectionEditor(section, sectionIndex, addSection) {
     const fieldset = document.createElement("fieldset");
-    fieldset.className = "editor-fieldset";
-    const legend = document.createElement("legend");
-    legend.textContent = section.title;
-    const rows = document.createElement("div");
-    const add = document.createElement("button");
-    add.type = "button";
-    add.className = "subsection-button add-subsection";
-    add.textContent = "+ Add subsection";
-    section.rows.forEach((row, index) => {
-      rows.appendChild(subsectionField(section, row, sectionIndex === 0 && index === 0, false, rows, add));
-    });
-    add.addEventListener("click", () => {
-      const row = ["", "", true];
-      section.rows.push(row);
-      const field = subsectionField(section, row, false, true, rows, add);
-      rows.appendChild(field);
-      field.querySelector("input").focus();
-    });
-    fieldset.append(legend, add, rows);
-    editorForm.appendChild(fieldset);
+  fieldset.className = "editor-fieldset";
+  const legend = document.createElement("legend");
+  legend.textContent = section.title || "New section";
+  const titleField = document.createElement("label");
+  titleField.className = "field section-title";
+  const titleCaption = document.createElement("span");
+  titleCaption.textContent = "Section heading";
+  const title = document.createElement("input");
+  title.value = section.title;
+  title.placeholder = "Section heading";
+  title.maxLength = 120;
+  title.addEventListener("input", () => {
+    section.title = title.value;
+    legend.textContent = title.value.trim() || "New section";
+    draw();
   });
+  titleField.append(titleCaption, title);
+  const rows = document.createElement("div");
+  const add = document.createElement("button");
+  add.type = "button";
+  add.className = "subsection-button add-subsection";
+  add.textContent = "+ Add subsection";
+  section.rows.forEach((row, index) => {
+    rows.appendChild(subsectionField(section, row, sectionIndex === 0 && index === 0, sectionIndex >= originalData.sections.length, rows, add));
+  });
+  add.addEventListener("click", () => {
+    const row = ["", "", true];
+    section.rows.push(row);
+    const field = subsectionField(section, row, false, true, rows, add);
+    rows.appendChild(field);
+    field.querySelector("input").focus();
+  });
+  fieldset.append(legend, titleField, add, rows);
+  if (sectionIndex >= originalData.sections.length) {
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "subsection-button";
+    remove.textContent = "Delete section";
+    remove.addEventListener("click", () => {
+      data.sections.splice(data.sections.indexOf(section), 1);
+      fieldset.remove();
+      addSection.focus();
+      draw();
+    });
+    fieldset.appendChild(remove);
+  }
+  return fieldset;
+}
+
+function buildEditor() {
+  const addSection = document.createElement("button");
+  addSection.type = "button";
+  addSection.className = "subsection-button add-subsection";
+  addSection.textContent = "+ Add section";
+  const groups = document.createElement("div");
+  data.sections.forEach((section, index) => {
+    groups.appendChild(sectionEditor(section, index, addSection));
+  });
+  addSection.addEventListener("click", () => {
+    const section = { title: "", rows: [["", "", true]] };
+    data.sections.push(section);
+    const fields = sectionEditor(section, data.sections.length - 1, addSection);
+    groups.appendChild(fields);
+    fields.querySelector("input").focus();
+  });
+  editorForm.replaceChildren(addSection, groups);
 }
 
 function toggleEditor(force) {
