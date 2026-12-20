@@ -1,4 +1,4 @@
-name: Publish public landing page
+name: Publish public biodata editor
 on:
   push:
     branches: [main]
@@ -19,10 +19,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/configure-pages@v5
-      - name: Stage only the public landing assets
+      - name: Stage only the public editor assets
         run: |
-          mkdir site
-          cp public/index.html public/styles.css public/landing.js public/deployment.json site/
+          mkdir -p site/editor
+          cp public/index.html public/styles.css site/
+          cp public/editor/app.js site/editor/
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site

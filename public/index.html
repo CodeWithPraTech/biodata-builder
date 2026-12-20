@@ -3,19 +3,39 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="referrer" content="strict-origin">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; img-src 'self'; form-action 'self'; script-src 'self'; style-src 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; img-src 'self' blob:; script-src 'self'; style-src 'self'; connect-src 'none'; form-action 'none'">
   <title>Marriage Biodata Builder</title>
   <link rel="stylesheet" href="styles.css">
-  <script src="landing.js" defer></script>
+  <script src="editor/app.js" defer></script>
 </head>
 <body>
-  <dialog id="sign-in" class="sign-in" open aria-labelledby="sign-in-title" aria-describedby="sign-in-notice">
-    <h1 id="sign-in-title">Sign in to build your biodata</h1>
-    <p id="sign-in-notice">For security, we record your verified Google email, IP address, and sign-in time for 30 days.</p>
-    <a id="start" class="button primary" hidden>Sign in with Google</a>
-    <button id="unavailable" class="primary" type="button" disabled>Sign in with Google</button>
-    <p id="status" class="sign-in-status" role="status">Sign-in is currently unavailable.</p>
+  <header class="toolbar">
+    <strong>Marriage Biodata Builder</strong>
+    <div class="actions">
+      <button id="reset" type="button">Reset template</button>
+      <button id="print" class="primary" type="button">Print / Save PDF</button>
+    </div>
+  </header>
+  <main class="workspace">
+    <aside class="controls" aria-label="Biodata editor">
+      <h1>Edit details</h1>
+      <label>Full name<input id="name" type="text" maxlength="120"></label>
+      <label>Subtitle or community<input id="subtitle" type="text" maxlength="120"></label>
+      <label for="portrait">Page 1 photo</label>
+      <input id="portrait" type="file" accept="image/jpeg,image/png,image/webp">
+      <label for="gallery">Page 2 photos (up to 6)</label>
+      <input id="gallery" type="file" accept="image/jpeg,image/png,image/webp" multiple>
+      <p id="editor-status" role="status"></p>
+      <div id="sections"></div>
+    </aside>
+    <section id="preview" class="preview" aria-label="Biodata preview"></section>
+  </main>
+  <dialog id="reset-dialog">
+    <form method="dialog">
+      <h2>Reset to the original template?</h2>
+      <p>This clears your edits, added subsections, and selected photos.</p>
+      <div class="actions"><button value="cancel" autofocus>Cancel</button><button value="reset" class="primary">Reset</button></div>
+    </form>
   </dialog>
 </body>
 </html>
